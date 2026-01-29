@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scribble Canvas v2</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background-color: #f0f2f5;
+            margin: 0;
+            user-select: none; /* Prevents highlighting text while drawing */
+        }
+
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 90%;
+        }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 10px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .tool-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        label {
+            font-size: 14px;
+            color: #555;
+            font-weight: bold;
+        }
+
+        /* Styling the inputs */
+        input[type="color"] {
+            border: none;
+            width: 30px;
+            height: 30px;
+            cursor: pointer;
+            background: none;
+        }
+
+        input[type="range"] {
+            cursor: pointer;
+        }
+
+        canvas {
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            cursor: crosshair;
+            background-color: #fff;
+            touch-action: none;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-clear { background-color: #ffebee; color: #c62828; }
+        .btn-clear:hover { background-color: #ffcdd2; }
+
+        .btn-copy { background-color: #e3f2fd; color: #1565c0; }
+        .btn-copy:hover { background-color: #bbdefb; }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        
+        <div class="toolbar">
+            <div class="tool-group">
+                <label for="colorPicker">Color:</label>
+                <input type="color" id="colorPicker" value="#000000">
+            </div>
+            
+            <div class="tool-group">
+                <label for="lineWeight">Size:</label>
+                <input type="range" id="lineWeight" min="1" max="20" value="3">
+                <span id="weightValue">3px</span>
+            </div>
+        </div>
+
+        <canvas id="scribblePad" width="500" height="300"></canvas>
+        
+        <div class="controls">
+            <button class="btn-clear" onclick="clearCanvas()">Clear</button>
+            <button class="btn-copy" onclick="copyToClipboard()">Copy Image</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('scribblePad');
+        const ctx = canvas.getContext('2d');
+        const colorPicker = document.getElementById('colorPicker');
+        const lineWeight = document.getElementById('lineWeight');
+        const weightValue = document.getElementById('weightValue');
+
+        let isDrawing = false;
+
+        // 1. Initial Setup
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        updateSettings(); // Set initial values
+
+        // 2. Event Listeners for Settings
+        colorPicker.addEventListener('input', (e) => {
+            ctx.strokeStyle = e.target.value;
+        });
+
+        lineWeight.addEventListener('input', (e) => {
+            const weight = e.target.value;
+            ctx.lineWidth = weight;
+            weightValue.textContent = weight + 'px';
+        });
+
+        function updateSettings() {
+            ctx.strokeStyle = colorPicker.value;
+            ctx.lineWidth = lineWeight.value;
+        }
+
+        // 3. Drawing Events (Mouse)
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mouseout', stopDrawing);
+
+        // 4. Drawing Events (Touch)
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault(); 
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent("mousedown", {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            canvas.dispatchEvent(mouseEvent);
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            const mouseEvent = new MouseEvent("mouseup", {});
+            canvas.dispatchEvent(mouseEvent);
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent("mousemove", {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            canvas.dispatchEvent(mouseEvent);
+        }, { passive: false });
+
+        // 5. Drawing Logic
+        function startDrawing(e) {
+            isDrawing = true;
+            ctx.beginPath(); // Start a fresh path
+            draw(e);
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+            ctx.beginPath(); // Reset path to prevent connecting separate lines
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        // 6. Utility Functions
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "white";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Re-apply stroke settings after clear (some browsers reset context)
+            updateSettings();
+        }
+
+        async function copyToClipboard() {
+            try {
+                canvas.toBlob(async (blob) => {
+                    const item = new ClipboardItem({ "image/png": blob });
+                    await navigator.clipboard.write([item]);
+                    
+                    const btn = document.querySelector('.btn-copy');
+                    const originalText = btn.innerText;
+                    btn.innerText = "Copied! ✓";
+                    setTimeout(() => btn.innerText = originalText, 2000);
+                });
+            } catch (err) {
+                console.error("Failed to copy:", err);
+                alert("Could not copy. (Requires HTTPS or Localhost)");
+            }
+        }
+        
+        // Initialize
+        clearCanvas();
+
+    </script>
+</body>
+</html>
